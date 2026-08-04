@@ -154,6 +154,11 @@ input:focus { outline: none; border-color: #f59e0b; }
   <button class="tab" data-period="200" onclick="setPeriod('200')">200</button>
   <button class="tab" data-period="500" onclick="setPeriod('500')">500</button>
   <button class="tab" data-period="1000" onclick="setPeriod('1000')">1000</button>
+  <button class="tab" data-period="custom" onclick="setPeriod('custom')">✏️ Tùy chọn</button>
+  <input id="customPeriodInput" type="number" min="1" placeholder="số kỳ"
+    oninput="setCustomPeriod(this.value)"
+    style="display:none; width:70px; height:26px; background:#0d0d18; color:#f59e0b;
+      border:1px solid #f59e0b; border-radius:6px; padding:0 6px; font-size:12px;">
 </div>
 
 <div class="tabs" id="tabbar"></div>
@@ -1603,6 +1608,7 @@ const RAW_DATA = `
 // ========== STATE ==========
 let state = {
   period: '30',
+  customPeriod: 16,
   tab: 'overview',
   extraDraws: [],
   budget: {
@@ -1678,6 +1684,10 @@ function getAllData() {
 function getData() {
   const all = getAllData();
   if (state.period === 'all') return all;
+  if (state.period === 'custom') {
+    const n = Math.max(1, Math.min(parseInt(state.customPeriod) || 1, all.length));
+    return all.slice(0, n);
+  }
   return all.slice(0, parseInt(state.period));
 }
 
@@ -1905,6 +1915,7 @@ const TABS = [
   { id: 'cycle', l: '🔄 Chu kỳ' },
   { id: 'stats', l: '📈 Thống kê' },
   { id: 'pairs', l: '🔗 Cặp' },
+  { id: 'randomness', l: '🎲 Kiểm định NN' },
   { id: 'wheeling', l: '🎡 Wheeling' },
   { id: 'anticrowd', l: '🛡️ Anti-Crowd' },
   { id: 'recommend', l: '🏆 Đề xuất' },
@@ -1933,6 +1944,21 @@ function setPeriod(p) {
   document.querySelectorAll('[data-period]').forEach(b => {
     b.classList.toggle('active', b.dataset.period === p);
   });
+  const inp = document.getElementById('customPeriodInput');
+  if (inp) {
+    inp.style.display = (p === 'custom') ? 'inline-block' : 'none';
+    if (p === 'custom') { inp.value = state.customPeriod; inp.focus(); }
+  }
+  render();
+}
+
+function setCustomPeriod(v) {
+  const all = getAllData();
+  let n = parseInt(v);
+  if (isNaN(n)) return;
+  n = Math.max(1, Math.min(n, all.length));
+  state.customPeriod = n;
+  if (state.period !== 'custom') { state.period = 'custom'; }
   render();
 }
 
@@ -1964,6 +1990,7 @@ function render() {
     case 'cycle': c.innerHTML = renderCycle(data); break;
     case 'stats': c.innerHTML = renderStats(data); break;
     case 'pairs': c.innerHTML = renderPairs(data); break;
+    case 'randomness': c.innerHTML = renderRandomness(data); break;
     case 'wheeling': c.innerHTML = renderWheeling(data); break;
     case 'anticrowd': c.innerHTML = renderAntiCrowd(); break;
     case 'recommend': c.innerHTML = renderRecommend(data); break;
@@ -2144,6 +2171,145 @@ function renderPairs(data) {
           </tbody>
         </table>
       </div>
+    </div>
+  `;
+}
+
+// ========== KIỂM ĐỊNH NGẪU NHIÊN (Monte Carlo) ==========
+function randomnessStats(draws) {
+  const n = draws.length;
+  const freq = {};
+  for (let i = 1; i <= 55; i++) freq[i] = 0;
+  draws.forEach(d => d.nums.forEach(x => freq[x]++));
+  const vals = Object.values(freq);
+  const maxFreq = Math.max(...vals);
+  const nZero = vals.filter(v => v === 0).length;
+  const pc = {};
+  draws.forEach(d => {
+    const s = [...d.nums].sort((a, b) => a - b);
+    for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
+      const k = s[i] + '-' + s[j];
+      pc[k] = (pc[k] || 0) + 1;
+    }
+  });
+  const repPairs = Object.values(pc).filter(c => c >= 2).length;
+  let maxOverlap = null;
+  if (n <= 150) {
+    maxOverlap = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let o = 0;
+      for (const x of draws[i].nums) if (draws[j].nums.includes(x)) o++;
+      if (o > maxOverlap) maxOverlap = o;
+    }
+  }
+  return { maxFreq, nZero, repPairs, maxOverlap };
+}
+
+function simRandomDraws(n) {
+  const draws = [];
+  for (let k = 0; k < n; k++) {
+    const pool = [];
+    for (let i = 1; i <= 55; i++) pool.push(i);
+    const pick = [];
+    for (let i = 0; i < 6; i++) {
+      const idx = Math.floor(Math.random() * pool.length);
+      pick.push(pool.splice(idx, 1)[0]);
+    }
+    draws.push({ nums: pick });
+  }
+  return draws;
+}
+
+function renderRandomness(data) {
+  const n = data.length;
+  if (n < 5) return `<div class="card"><h3>🎲 Kiểm định ngẫu nhiên</h3>
+    <p style="color:#888">Cần ít nhất 5 kỳ. Hiện có ${n} kỳ.</p></div>`;
+
+  const real = randomnessStats(data);
+  const SIMS = n <= 200 ? 1500 : 400;
+  const acc = { maxFreq: [], nZero: [], repPairs: [], maxOverlap: [] };
+  for (let s = 0; s < SIMS; s++) {
+    const st = randomnessStats(simRandomDraws(n));
+    acc.maxFreq.push(st.maxFreq);
+    acc.nZero.push(st.nZero);
+    acc.repPairs.push(st.repPairs);
+    if (st.maxOverlap !== null) acc.maxOverlap.push(st.maxOverlap);
+  }
+  const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+  const pctGE = (a, v) => a.length ? Math.round(a.filter(x => x >= v).length / a.length * 100) : null;
+
+  const rows = [
+    ['Số ra nhiều nhất', real.maxFreq + ' lần', avg(acc.maxFreq).toFixed(1) + ' lần', pctGE(acc.maxFreq, real.maxFreq)],
+    ['Số "chết" (0 lần)', real.nZero + ' số', avg(acc.nZero).toFixed(1) + ' số', pctGE(acc.nZero, real.nZero)],
+    ['Cặp lặp ≥2 lần', real.repPairs + ' cặp', avg(acc.repPairs).toFixed(1) + ' cặp', pctGE(acc.repPairs, real.repPairs)],
+  ];
+  if (real.maxOverlap !== null) {
+    rows.push(['Trùng tối đa giữa 2 kỳ', real.maxOverlap + ' số', avg(acc.maxOverlap).toFixed(1) + ' số', pctGE(acc.maxOverlap, real.maxOverlap)]);
+  }
+
+  const ps = rows.map(r => r[3]).filter(p => p !== null);
+  const inBand = ps.filter(p => p >= 15 && p <= 85).length;
+  const verdict = inBand >= ps.length - 1
+    ? { t: '✅ KHÔNG khác gì ngẫu nhiên', c: '#22c55e',
+        d: 'Mọi chỉ số của dữ liệu thật đều nằm trong vùng mà quay ngẫu nhiên thường tạo ra. Không có "quy luật" nào để khai thác — các mẫu hình bạn thấy chỉ là nhiễu ngẫu nhiên bị não bộ nối lại (pattern illusion).' }
+    : { t: '⚠️ Có lệch nhẹ — cần thêm dữ liệu', c: '#f59e0b',
+        d: 'Một vài chỉ số lệch khỏi vùng ngẫu nhiên. Với cỡ mẫu nhỏ điều này vẫn thường xảy ra do may rủi; tăng phạm vi kỳ để kiểm chứng lại.' };
+
+  const chiInfo = getFreq(data);
+
+  return `
+    <div class="card">
+      <h3>🎲 Kiểm định ngẫu nhiên — ${n} kỳ gần nhất</h3>
+      <p style="font-size:11px;color:#888;margin:0 0 10px">
+        So sánh dữ liệu thật với <strong>${SIMS.toLocaleString('vi')}</strong> lần quay ngẫu nhiên mô phỏng (mỗi lần ${n} kỳ).
+        Cột cuối là xác suất một lần quay ngẫu nhiên cho ra kết quả ≥ mức thật.
+        <br>Đọc: nếu % nằm trong <strong>15–85%</strong> → chỉ số đó không khác ngẫu nhiên.
+      </p>
+      <table>
+        <thead><tr>
+          <th>Chỉ số</th><th>Thật</th><th>Ngẫu nhiên (TB)</th><th>P(≥ thật)</th>
+        </tr></thead>
+        <tbody>
+          ${rows.map(r => {
+            const p = r[3];
+            const col = p === null ? '#888' : (p >= 15 && p <= 85 ? '#22c55e' : '#ef4444');
+            return `<tr>
+              <td>${r[0]}</td>
+              <td style="font-weight:700;color:#f59e0b">${r[1]}</td>
+              <td style="color:#a78bfa">${r[2]}</td>
+              <td style="font-weight:700;color:${col}">${p === null ? '—' : p + '%'}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      ${real.maxOverlap === null ? `<p style="font-size:10px;color:#666;margin-top:6px">
+        * "Trùng tối đa giữa 2 kỳ" bị ẩn khi phạm vi >150 kỳ (tính rất chậm). Chọn phạm vi nhỏ hơn để xem.</p>` : ''}
+    </div>
+
+    <div class="card" style="border-color:${verdict.c}">
+      <h3 style="color:${verdict.c}">${verdict.t}</h3>
+      <p style="font-size:12px;color:#ccc;line-height:1.6;margin:0">${verdict.d}</p>
+    </div>
+
+    <div class="card">
+      <h3>📐 Kiểm định Chi-square (χ²)</h3>
+      <p style="font-size:12px;color:#ccc;line-height:1.6;margin:0">
+        χ² = <strong style="color:#f59e0b">${chiInfo.chi.toFixed(1)}</strong>
+        (ngưỡng 5% với 54 bậc tự do = 72,15).
+        <br>${chiInfo.isRandom
+          ? '<span style="color:#22c55e">χ² &lt; 72,15 → tần suất các số PHÙ HỢP với phân phối đều ngẫu nhiên.</span>'
+          : '<span style="color:#ef4444">χ² &gt; 72,15 → có lệch so với đều; thường do cỡ mẫu, không phải quy luật khai thác được.</span>'}
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>💡 Ý nghĩa thực tế</h3>
+      <p style="font-size:12px;color:#ccc;line-height:1.7;margin:0">
+        Mỗi kỳ, mỗi số có xác suất <strong>6/55 ≈ 10,9%</strong> xuất hiện, <strong>độc lập hoàn toàn</strong> với kỳ trước.
+        "Số nóng", "cặp hay về", "chu kỳ lặp ~4 kỳ" đều là hệ quả của xác suất đó, <strong>không dự báo được</strong> kỳ tới.
+        <br><br>Giá trị của app không nằm ở dự đoán (bất khả) mà ở: <strong>đa dạng hóa lựa chọn</strong>,
+        <strong>tối ưu độ phủ</strong> (Wheeling), và <strong>kỷ luật ngân sách</strong> (tab Quỹ, quy tắc 3:1).
+      </p>
     </div>
   `;
 }
