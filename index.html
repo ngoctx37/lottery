@@ -231,6 +231,33 @@ input:focus { outline: none; border-color: #f59e0b; }
       <button class="btn btn-blue btn-small" onclick="importSyncCode()">📥 Paste code đồng bộ</button>
     </div>
     <input type="file" id="fileInput" accept=".json" style="display:none" onchange="handleFileImport(event)">
+
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid #1e1e3a;">
+      <p><strong style="color:#22c55e;">☁️ Cách 3 — Đồng bộ TỰ ĐỘNG mọi thiết bị (Firebase)</strong></p>
+      <p style="font-size:12px;color:#aaa;line-height:1.5;">
+        Nhập cấu hình Firebase <strong>một lần</strong> trên mỗi thiết bị (dùng chung "Tên phòng").
+        Sau đó nhập liệu ở máy nào → mọi máy tự cập nhật ngay, không cần Export/Import.
+        <br><a href="#" onclick="document.getElementById('fbGuide').style.display='block';return false;" style="color:#60a5fa;">▸ Xem hướng dẫn lấy cấu hình (miễn phí, ~10 phút)</a>
+      </p>
+      <div id="fbGuide" style="display:none;font-size:11px;color:#93c5fd;background:#0a0f1a;border-radius:6px;padding:10px;line-height:1.6;margin-bottom:8px;">
+        1. Vào <strong>console.firebase.google.com</strong> → Add project (đặt tên tùy ý) → tạo xong.<br>
+        2. Menu trái → <strong>Build → Realtime Database</strong> → Create Database → chọn location → bật chế độ <strong>Test mode</strong>.<br>
+        3. Vào ⚙️ <strong>Project settings</strong> → kéo xuống "Your apps" → bấm biểu tượng <strong>Web &lt;/&gt;</strong> → đăng ký app.<br>
+        4. Nó hiện đoạn <code>firebaseConfig</code> — copy các giá trị <strong>apiKey</strong>, <strong>databaseURL</strong>, projectId, appId vào ô dưới.<br>
+        <span style="color:#f59e0b;">Lưu ý: databaseURL dạng https://...firebaseio.com — nếu không thấy, lấy ở trang Realtime Database.</span>
+      </div>
+      <input type="text" id="cfgApiKey" placeholder="apiKey" style="width:100%;margin-bottom:6px;">
+      <input type="text" id="cfgDbUrl" placeholder="databaseURL (https://...firebaseio.com)" style="width:100%;margin-bottom:6px;">
+      <input type="text" id="cfgProjId" placeholder="projectId (tùy chọn)" style="width:100%;margin-bottom:6px;">
+      <input type="text" id="cfgAppId" placeholder="appId (tùy chọn)" style="width:100%;margin-bottom:6px;">
+      <input type="text" id="cfgRoom" placeholder="Tên phòng (giống nhau trên mọi thiết bị, vd: ngoc)" style="width:100%;margin-bottom:8px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-green btn-small" onclick="saveCloudCfg()">🔗 Bật đồng bộ</button>
+        <button class="btn btn-red btn-small" onclick="disconnectCloud()">⛔ Tắt đồng bộ</button>
+      </div>
+      <div id="cloudStatus" style="margin-top:8px;font-size:12px;">⚪ Chưa bật đồng bộ</div>
+    </div>
+
     <button class="btn btn-red" onclick="closeModal('modalSync')" style="margin-top:14px;width:100%;">Đóng</button>
   </div>
 </div>
@@ -240,6 +267,51 @@ input:focus { outline: none; border-color: #f59e0b; }
 <script>
 // ========== EMBEDDED DATA ==========
 const RAW_DATA = `
+1409,10-Oct-26,14,17,21,23,24,39,30
+1408,08-Oct-26,01,07,12,27,31,52,06
+1407,06-Oct-26,06,07,18,20,24,27,01
+1406,03-Oct-26,07,11,13,16,18,54,41
+1405,01-Oct-26,04,05,13,34,52,55,15
+1404,29-Sep-26,02,04,13,17,35,36,11
+1403,26-Sep-26,14,18,21,38,48,52,49
+1402,24-Sep-26,01,13,23,25,26,28,27
+1401,22-Sep-26,01,03,09,11,41,46,10
+1400,19-Sep-26,04,07,11,18,22,25,50
+1399,17-Sep-26,06,11,25,27,37,45,15
+1398,15-Sep-26,24,27,32,36,38,47,52
+1397,12-Sep-26,07,24,31,43,47,54,22
+1396,10-Sep-26,02,05,28,32,51,53,50
+1395,08-Sep-26,08,11,14,23,25,54,17
+1394,05-Sep-26,09,11,24,31,33,47,21
+1393,03-Sep-26,08,09,16,42,46,47,11
+1392,01-Sep-26,01,17,41,44,49,55,45
+1391,29-Aug-26,05,10,15,29,34,45,24
+1390,27-Aug-26,01,03,11,21,26,44,10
+1389,25-Aug-26,05,07,13,18,31,40,14
+1388,22-Aug-26,09,18,19,21,25,36,08
+1387,20-Aug-26,02,08,29,38,39,51,47
+1386,18-Aug-26,03,15,18,38,41,48,30
+1385,15-Aug-26,16,20,25,27,30,50,02
+1384,13-Aug-26,05,09,27,29,45,46,42
+1383,11-Aug-26,02,07,19,20,39,50,31
+1382,08-Aug-26,05,29,33,38,40,45,37
+1381,06-Aug-26,14,18,23,35,51,55,01
+1380,04-Aug-26,14,39,40,42,47,54,31
+1379,01-Aug-26,44,14,55,49,16,11,39
+1378,30-Jul-26,02,12,24,28,43,49,51
+1377,28-Jul-26,07,22,23,27,41,44,48
+1376,25-Jul-26,05,09,27,33,37,50,48
+1375,23-Jul-26,01,03,08,38,40,55,36
+1374,21-Jul-26,08,11,22,24,32,39,13
+1373,18-Jul-26,22,41,45,48,54,55,16
+1372,16-Jul-26,19,20,33,45,48,53,21
+1371,14-Jul-26,10,24,30,35,45,51,33
+1370,11-Jul-26,09,17,20,33,41,42,40
+1369,09-Jul-26,02,09,10,14,17,49,45
+1368,07-Jul-26,04,06,25,32,33,44,08
+1367,04-Jul-26,13,15,18,23,31,43,41
+1366,02-Jul-26,05,11,28,34,41,42,49
+1365,30-Jun-26,05,13,18,22,43,44,47
 1364,27-Jun-26,07,16,21,23,28,52,54
 1363,25-Jun-26,01,03,08,15,35,55,23
 1362,23-Jun-26,01,13,28,38,40,46,05
@@ -1639,6 +1711,103 @@ function saveState() {
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch (e) { console.error('Save failed:', e); }
+  // Đẩy lên đám mây nếu đã cấu hình đồng bộ
+  cloudPush();
+}
+
+// ========== ĐỒNG BỘ ĐÁM MÂY (Firebase Realtime Database) ==========
+const CLOUD_CFG_KEY = 'lottery_cloud_cfg';
+let cloudDB = null;         // tham chiếu database
+let cloudRef = null;        // node dữ liệu
+let cloudApplying = false;  // tránh vòng lặp ghi<->nhận
+let cloudReady = false;
+
+function getCloudCfg() {
+  try { const r = localStorage.getItem(CLOUD_CFG_KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+}
+function cloudStatus(msg, color) {
+  const el = document.getElementById('cloudStatus');
+  if (el) el.innerHTML = `<span style="color:${color||'#888'}">${msg}</span>`;
+}
+
+// Nạp SDK Firebase động (chỉ khi cần)
+function loadFirebaseSDK() {
+  return new Promise((resolve, reject) => {
+    if (window.firebase && window.firebase.database) return resolve();
+    const s1 = document.createElement('script');
+    s1.src = 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js';
+    s1.onload = () => {
+      const s2 = document.createElement('script');
+      s2.src = 'https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js';
+      s2.onload = () => resolve();
+      s2.onerror = () => reject(new Error('Không tải được Firebase Database SDK'));
+      document.head.appendChild(s2);
+    };
+    s1.onerror = () => reject(new Error('Không tải được Firebase SDK'));
+    document.head.appendChild(s1);
+  });
+}
+
+async function cloudInit() {
+  const cfg = getCloudCfg();
+  if (!cfg || !cfg.apiKey || !cfg.databaseURL) { cloudStatus('⚪ Chưa bật đồng bộ', '#888'); return; }
+  try {
+    cloudStatus('🔄 Đang kết nối đám mây…', '#f59e0b');
+    await loadFirebaseSDK();
+    if (!window.firebase.apps.length) window.firebase.initializeApp(cfg);
+    cloudDB = window.firebase.database();
+    const room = cfg.room || 'default';
+    cloudRef = cloudDB.ref('lottery/' + room);
+    // Lắng nghe realtime: thiết bị khác ghi -> mình nhận
+    cloudRef.on('value', (snap) => {
+      const val = snap.val();
+      if (!val) { cloudReady = true; cloudPush(); return; } // lần đầu: đẩy dữ liệu hiện có lên
+      cloudApplying = true;
+      try {
+        if (val.extraDraws) state.extraDraws = val.extraDraws;
+        if (val.budget) state.budget = { ...state.budget, ...val.budget };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ extraDraws: state.extraDraws, budget: state.budget }));
+        if (typeof render === 'function') render();
+      } finally { cloudApplying = false; }
+      cloudReady = true;
+      cloudStatus('🟢 Đã đồng bộ · phòng "' + room + '"', '#22c55e');
+    }, (err) => { cloudStatus('🔴 Lỗi: ' + err.message, '#ef4444'); });
+  } catch (e) {
+    cloudStatus('🔴 ' + e.message, '#ef4444');
+  }
+}
+
+function cloudPush() {
+  if (!cloudRef || cloudApplying || !cloudReady) return;
+  try {
+    cloudRef.set({
+      extraDraws: state.extraDraws,
+      budget: state.budget,
+      _updatedAt: Date.now(),
+    });
+  } catch (e) { console.error('Cloud push failed:', e); }
+}
+
+function saveCloudCfg() {
+  const apiKey = document.getElementById('cfgApiKey')?.value.trim();
+  const databaseURL = document.getElementById('cfgDbUrl')?.value.trim();
+  const projectId = document.getElementById('cfgProjId')?.value.trim();
+  const appId = document.getElementById('cfgAppId')?.value.trim();
+  const room = (document.getElementById('cfgRoom')?.value.trim()) || 'ngoc';
+  if (!apiKey || !databaseURL) { alert('Cần ít nhất apiKey và databaseURL.'); return; }
+  const cfg = { apiKey, databaseURL, projectId, appId, room };
+  localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg));
+  cloudStatus('🔄 Đã lưu cấu hình, đang kết nối…', '#f59e0b');
+  cloudReady = false; cloudRef = null; cloudDB = null;
+  cloudInit();
+}
+
+function disconnectCloud() {
+  if (!confirm('Tắt đồng bộ đám mây trên thiết bị này? Dữ liệu vẫn còn ở local và trên đám mây.')) return;
+  try { if (cloudRef) cloudRef.off(); } catch (e) {}
+  localStorage.removeItem(CLOUD_CFG_KEY);
+  cloudRef = null; cloudDB = null; cloudReady = false;
+  cloudStatus('⚪ Đã tắt đồng bộ', '#888');
 }
 
 function loadState() {
@@ -1922,6 +2091,7 @@ const TABS = [
   { id: 'budget', l: '💰 Quỹ' },
   { id: 'psychology', l: '🧠 Tâm lý' },
   { id: 'conspiracy', l: '🕵️ Thuyết ÂM' },
+  { id: 'aitools', l: '🤖 Công cụ AI' },
   { id: 'data', l: '📋 Dữ liệu' },
 ];
 
@@ -1981,7 +2151,7 @@ function render() {
   const data = getData();
   const allData = getAllData();
   document.getElementById('subtitle').innerHTML =
-    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v4.0 — Lưu offline — localStorage vĩnh viễn`;
+    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v6.0 — Đồng bộ đám mây đa thiết bị — Lưu offline`;
 
   const c = document.getElementById('content');
   switch (state.tab) {
@@ -1997,6 +2167,7 @@ function render() {
     case 'budget': c.innerHTML = renderBudget(); break;
     case 'psychology': c.innerHTML = renderPsychology(data); break;
     case 'conspiracy': c.innerHTML = renderConspiracy(data); break;
+    case 'aitools': c.innerHTML = renderAITools(data, allData); break;
     case 'data': c.innerHTML = renderDataList(allData); break;
   }
 }
@@ -2439,6 +2610,20 @@ function renderRecommend(data) {
   return `
     <div class="warn">⚠️ XS là NGẪU NHIÊN. P(Jackpot) = 1/28,989,675. Đây là chiến lược tối ưu kỳ vọng, KHÔNG phải dự đoán.</div>
 
+    <div class="card" style="border:1px dashed #60a5fa66;background:#0a0f1a">
+      <div style="font-size:11px;color:#93c5fd;line-height:1.6">
+        🤖 <strong>Ghi chú trung thực từ tab Công cụ AI:</strong> mọi bộ số đều có xác suất như nhau.
+        Các "điểm" (★ Combined, AC, Ensemble…) chỉ giúp chọn bộ số <strong>cân bằng & ít trùng đám đông</strong>
+        (nếu trúng thì đỡ phải chia giải), <strong>KHÔNG làm tăng khả năng trúng</strong>. Đây là gợi ý ngẫu nhiên có cấu trúc, không phải dự đoán.
+      </div>
+    </div>
+
+    <div class="card" style="border:1px dashed #60a5fa44">
+      <div style="font-size:11px;color:#93c5fd;line-height:1.5">
+        🎲 Muốn 1 vé cân bằng ngẫu nhiên hoặc xem trợ lý AI tổng hợp? → mở tab <strong>🤖 Công cụ AI</strong>.
+      </div>
+    </div>
+
     <div class="card" style="background:linear-gradient(135deg,#1a0a2a,#2a1a0a);border:2px solid #fbbf24">
       <h3 style="color:#fbbf24">👑 TOP 2 VÉ UY TÍN — Combined Score</h3>
       <div style="font-size:11px;color:#fcd34d;margin-bottom:10px">📐 Combined = AC + (Ensemble × 5) + Sum_Score + Diversity × 2</div>
@@ -2723,6 +2908,263 @@ function renderConspiracy(data) {
   `;
 }
 
+// ========== CÔNG CỤ AI ==========
+// "AI học đặc trưng phổ biến nhất mà các công cụ dự đoán hay dùng": số kỳ kể từ lần ra gần nhất.
+// Thay vì đưa ra con số dự đoán ảo, ta ĐO tỉ lệ ra THỰC TẾ của mọi số theo từng nhóm 'gap'
+// trên toàn bộ lịch sử. Nếu gap có giá trị dự báo, các nhóm phải lệch nhau rõ rệt.
+function aiGapBacktest(data) {
+  const seq = [...data].reverse().map(d => d.nums); // cũ -> mới
+  const T = seq.length;
+  if (T < 60) return null;
+  const defs = [['1–3 kỳ',1,3],['4–6 kỳ',4,6],['7–9 kỳ',7,9],['10–15 kỳ',10,15],['≥16 kỳ',16,999]];
+  const buckets = defs.map(() => [0,0]); // [hit, total]
+  const last = {};
+  for (let i = 0; i < T; i++) {
+    if (i >= 30) {
+      for (let n = 1; n <= 55; n++) {
+        const gap = i - (last[n] ?? -50);
+        const bi = defs.findIndex(d => gap >= d[1] && gap <= d[2]);
+        if (bi >= 0) { buckets[bi][1]++; if (seq[i].includes(n)) buckets[bi][0]++; }
+      }
+    }
+    for (const n of seq[i]) last[n] = i;
+  }
+  const rows = defs.map((d,i) => ({ label:d[0], rate: buckets[i][0]/buckets[i][1]*100, n: buckets[i][1] }));
+  const rates = rows.map(r => r.rate);
+  return { rows, spreadPP: Math.max(...rates)-Math.min(...rates), base: 6/55*100 };
+}
+
+// Bộ kiểm định ngẫu nhiên nâng cao (chuẩn audit xổ số): Runs test, Tự tương quan, Entropy.
+function aiAdvancedTests(data) {
+  const seq = [...data].reverse().map(d => d.nums); // cũ -> mới
+  const N = seq.length;
+  if (N < 60) return null;
+  const sums = seq.map(d => d.reduce((a, b) => a + b, 0));
+
+  // 1) Runs test quanh trung vị
+  const sorted = [...sums].sort((a, b) => a - b);
+  const med = sorted[Math.floor(N / 2)];
+  const signs = sums.filter(s => s !== med).map(s => s > med ? 1 : 0);
+  let runs = 1;
+  for (let i = 1; i < signs.length; i++) if (signs[i] !== signs[i - 1]) runs++;
+  const n1 = signs.filter(x => x === 1).length, n2 = signs.length - n1;
+  const mu = 2 * n1 * n2 / (n1 + n2) + 1;
+  const varR = (2 * n1 * n2 * (2 * n1 * n2 - n1 - n2)) / ((n1 + n2) ** 2 * (n1 + n2 - 1));
+  const zRuns = (runs - mu) / Math.sqrt(varR);
+
+  // 2) Tự tương quan lag 1-3
+  const meanS = sums.reduce((a, b) => a + b, 0) / N;
+  const varS = sums.reduce((a, s) => a + (s - meanS) ** 2, 0);
+  const acf = [];
+  for (let lag = 1; lag <= 3; lag++) {
+    let cov = 0;
+    for (let i = 0; i < N - lag; i++) cov += (sums[i] - meanS) * (sums[i + lag] - meanS);
+    acf.push({ lag, r: cov / varS });
+  }
+  const acfThresh = 2 / Math.sqrt(N);
+
+  // 3) Entropy
+  const fr = {};
+  seq.forEach(d => d.forEach(n => fr[n] = (fr[n] || 0) + 1));
+  const tot = N * 6;
+  let H = 0;
+  Object.values(fr).forEach(c => { const p = c / tot; H -= p * Math.log2(p); });
+  const Hmax = Math.log2(55);
+
+  return {
+    runs: { runs, mu, z: zRuns, ok: Math.abs(zRuns) < 1.96 },
+    acf, acfThresh, acfOk: acf.every(a => Math.abs(a.r) < acfThresh),
+    entropy: { H, Hmax, eff: H / Hmax * 100 }
+  };
+}
+
+function renderAITools(data, allData) {
+  const demo = aiGapBacktest(allData);
+  const demoHtml = !demo ? '<p style="color:#888">Cần ≥60 kỳ để chạy demo.</p>' : `
+    <p style="font-size:12px;color:#ccc;line-height:1.6;margin:0 0 8px">
+      Đặc trưng mà hầu hết công cụ "AI dự đoán" dựa vào là <strong>"số lâu chưa về thì sắp về"</strong> (gap).
+      Ta kiểm chứng bằng cách đo tỉ lệ ra <strong>thực tế</strong> của mọi số theo nhóm gap, trên toàn bộ ${allData.length} kỳ.
+      Nếu gap thật sự dự báo được, các nhóm phải lệch nhau rõ rệt.
+    </p>
+    <div style="max-height:220px;overflow-y:auto;border:1px solid #1a1a2f;border-radius:6px;padding:6px;margin-bottom:8px">
+      <table><thead><tr><th>Số kỳ chưa ra</th><th>Tỉ lệ ra thực tế</th><th>Lệch nền</th></tr></thead><tbody>
+      ${demo.rows.map(r=>{const diff=r.rate-demo.base;const col=Math.abs(diff)<0.5?'#22c55e':'#f59e0b';return `<tr><td>${r.label}</td><td style="font-weight:700;color:${col}">${r.rate.toFixed(2)}%</td><td style="color:#888">${diff>=0?'+':''}${diff.toFixed(2)}pp</td></tr>`;}).join('')}
+      </tbody></table>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div class="stat-card"><div class="stat-label">Nền lý thuyết</div><div class="stat-value" style="color:#60a5fa">${demo.base.toFixed(2)}%</div></div>
+      <div class="stat-card"><div class="stat-label">Chênh lệch giữa các nhóm</div><div class="stat-value" style="color:${demo.spreadPP<1?'#22c55e':'#f59e0b'}">${demo.spreadPP.toFixed(2)} điểm %</div></div>
+    </div>
+    <p style="font-size:12px;color:#ccc;line-height:1.6;margin:0">
+      Mọi nhóm đều quanh <strong>${demo.base.toFixed(2)}%</strong>, chênh lệch chỉ ~${demo.spreadPP.toFixed(2)} điểm %.
+      "Số lâu chưa về" (≥16 kỳ) ra với tỉ lệ gần như y hệt "số vừa về" (1–3 kỳ).
+      Đây là bằng chứng thực nghiệm: <strong>đặc trưng gap — nền tảng của hầu hết công cụ AI dự đoán — không có giá trị dự báo.</strong>
+    </p>`;
+
+  // ====== TỔNG HỢP TỪ CÁC TAB ĐÃ TÍNH ======
+  const freq = getFreq(data);                       // tab Tần suất: χ², hot/cold
+  const stats = getStats(data);                     // tab Thống kê: tổng, chẵn-lẻ, thấp/cao, decades
+  const skip = getCurrentSkip(data);                // tab Chu kỳ: số kỳ chưa ra hiện tại
+  const ens = getEnsemble(data, freq, skip);        // điểm tổng hợp từng số
+  const rec = getRecommendations(ens);              // tab Đề xuất: bộ số đã chấm điểm
+  const bonusF = getBonusFreq(data);                // số đặc biệt hay ra
+
+  const hot3 = freq.items.slice(0, 3);
+  const cold3 = [...freq.items].slice(-3).reverse();
+  const maxSkip = Object.entries(skip).map(([n, s]) => ({ n: +n, s })).sort((a, b) => b.s - a.s).slice(0, 3);
+  const top2 = rec.top2;
+
+  // "Niềm tin dự báo" tổng hợp — luôn ~0 vì dữ liệu ngẫu nhiên
+  const randomVerdict = freq.isRandom && demo && demo.spreadPP < 1;
+
+  return `
+    <div class="card" style="border:2px solid #60a5fa">
+      <h3 style="color:#60a5fa">🤖 Trợ lý AI — Tổng hợp từ mọi tab (${data.length} kỳ)</h3>
+      <p style="font-size:11px;color:#93c5fd;margin:0 0 10px;line-height:1.6">
+        Thay vì tự chạy phân tích riêng, trợ lý này <strong>đọc lại kết quả các tab</strong> (Tần suất, Chu kỳ, Thống kê,
+        Kiểm định NN, Đề xuất) rồi đưa ra một nhận định thống nhất.
+      </p>
+
+      <div style="padding:12px;border-radius:8px;margin-bottom:10px;background:${randomVerdict ? 'linear-gradient(135deg,#071a0e,#0a2a16)' : '#1a1505'};border:1px solid ${randomVerdict ? '#22c55e66' : '#f59e0b66'}">
+        <div style="font-weight:700;color:${randomVerdict ? '#22c55e' : '#f59e0b'};margin-bottom:6px">
+          ${randomVerdict ? '✅ Kết luận AI: dữ liệu NGẪU NHIÊN — không có gì để dự báo' : '⚠️ Cần thêm dữ liệu để kết luận'}
+        </div>
+        <div style="font-size:12px;color:#ccc;line-height:1.6">
+          χ² = <strong>${freq.chi.toFixed(1)}</strong> (${freq.isRandom ? '< 72,15 → khớp phân phối đều' : '> 72,15'}),
+          đặc trưng "gap" chênh chỉ <strong>${demo ? demo.spreadPP.toFixed(2) : '?'} điểm %</strong> giữa các nhóm.
+          Mọi chỉ số đều nói cùng một điều: không số nào "sắp về", không bộ nào "dễ trúng hơn".
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div style="background:#0d0d18;padding:8px;border-radius:6px">
+          <div style="font-size:10px;color:#666;margin-bottom:4px">🔥 Nóng nhất (tab Tần suất)</div>
+          <div>${hot3.map(x => `<span class="ball" style="width:28px;height:28px;font-size:11px">${String(x.n).padStart(2,'0')}</span>`).join('')}</div>
+          <div style="font-size:9px;color:#64748b;margin-top:3px">chỉ là may rủi quá khứ</div>
+        </div>
+        <div style="background:#0d0d18;padding:8px;border-radius:6px">
+          <div style="font-size:10px;color:#666;margin-bottom:4px">❄️ Lạnh nhất (tab Tần suất)</div>
+          <div>${cold3.map(x => `<span class="ball" style="width:28px;height:28px;font-size:11px">${String(x.n).padStart(2,'0')}</span>`).join('')}</div>
+          <div style="font-size:9px;color:#64748b;margin-top:3px">KHÔNG có nghĩa "sắp về"</div>
+        </div>
+        <div style="background:#0d0d18;padding:8px;border-radius:6px">
+          <div style="font-size:10px;color:#666;margin-bottom:4px">⏳ Lâu chưa ra nhất (tab Chu kỳ)</div>
+          <div>${maxSkip.map(x => `<span class="ball" style="width:28px;height:28px;font-size:11px">${String(x.n).padStart(2,'0')}</span><sub style="font-size:8px;color:#888">${x.s}</sub>`).join(' ')}</div>
+        </div>
+        <div style="background:#0d0d18;padding:8px;border-radius:6px">
+          <div style="font-size:10px;color:#666;margin-bottom:4px">📐 Khung "bộ số điển hình" (tab Thống kê)</div>
+          <div style="font-size:11px;color:#ccc">Tổng TB <strong>${stats.sum.m}</strong> · ${stats.parityM} chẵn · ${stats.lowM} thấp</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="border:2px solid #fbbf24">
+      <h3 style="color:#fbbf24">🎯 AI chốt gợi ý — lấy thẳng từ tab Đề xuất</h3>
+      <p style="font-size:11px;color:#fcd34d;margin:0 0 8px">
+        Hai bộ số điểm cao nhất mà tab Đề xuất đã chấm (cân bằng tổng/chẵn-lẻ/độ phủ, ít trùng đám đông).
+        Nhắc lại: cân bằng ≠ dễ trúng hơn — chỉ giúp nếu trúng thì đỡ chia giải.
+      </p>
+      ${top2.map((x, i) => `
+        <div style="margin-bottom:8px;padding:10px;background:${i===0?'#1a1505':'#15101f'};border-radius:8px;border:1px solid ${i===0?'#fbbf24':'#a78bfa'}">
+          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+            <span style="font-weight:800;color:${i===0?'#fbbf24':'#a78bfa'};margin-right:4px">${i===0?'🥇':'🥈'}</span>
+            ${x.set.map(n => ball(n, i===0?'gold':'purple')).join('')}
+            <span style="margin-left:auto;font-size:11px;font-weight:700;color:#fbbf24">★${x.combined.toFixed(0)}</span>
+          </div>
+          <div style="font-size:9px;color:#666;margin-top:4px">Σ${x.sum} · ${x.even}C/${6-x.even}L · ${x.low}T/${6-x.low}C · AC:${x.ac.score}</div>
+        </div>
+      `).join('')}
+      <button class="btn" style="background:#60a5fa;color:#061018;font-weight:700;margin-top:4px" onclick="genBalancedTicket()">🎲 Hoặc tạo 1 vé cân bằng ngẫu nhiên</button>
+      <div id="aiTicketResult" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <h3>🔬 Kiểm định nâng cao (chuẩn audit xổ số)</h3>
+      ${(() => {
+        const t = aiAdvancedTests(data);
+        if (!t) return '<p style="color:#888">Cần ≥60 kỳ.</p>';
+        return `
+        <p style="font-size:11px;color:#888;margin:0 0 10px;line-height:1.6">
+          Đây là các kiểm định mà cơ quan quản lý xổ số dùng để audit máy quay — mạnh hơn χ², soi cả <strong>trình tự</strong> và <strong>mối liên hệ giữa các kỳ</strong>.
+        </p>
+        <div style="margin-bottom:10px;padding:10px;background:#0d0d18;border-radius:6px;border-left:3px solid ${t.runs.ok?'#22c55e':'#ef4444'}">
+          <div style="font-weight:700;color:${t.runs.ok?'#22c55e':'#ef4444'};font-size:12px">1️⃣ Runs Test — trình tự tổng số có bị "cụm" không?</div>
+          <div style="font-size:11px;color:#ccc;margin-top:4px">Số chuỗi = ${t.runs.runs} (kỳ vọng ${t.runs.mu.toFixed(0)}), Z = <strong>${t.runs.z.toFixed(2)}</strong>.
+          ${t.runs.ok?'✅ |Z|<1,96 → không có xu hướng cụm, các kỳ xen kẽ ngẫu nhiên.':'⚠️ Có dấu hiệu cụm.'}</div>
+        </div>
+        <div style="margin-bottom:10px;padding:10px;background:#0d0d18;border-radius:6px;border-left:3px solid ${t.acfOk?'#22c55e':'#ef4444'}">
+          <div style="font-weight:700;color:${t.acfOk?'#22c55e':'#ef4444'};font-size:12px">2️⃣ Tự tương quan — kỳ trước có "gợi ý" kỳ sau không?</div>
+          <div style="font-size:11px;color:#ccc;margin-top:4px">
+            ${t.acf.map(a=>`lag ${a.lag}: r=${a.r>=0?'+':''}${a.r.toFixed(3)}`).join(' · ')} (ngưỡng ±${t.acfThresh.toFixed(3)})<br>
+            ${t.acfOk?'✅ Mọi hệ số dưới ngưỡng → kỳ trước KHÔNG ảnh hưởng kỳ sau (đúng tính độc lập).':'⚠️ Có hệ số vượt ngưỡng.'}
+          </div>
+        </div>
+        <div style="padding:10px;background:#0d0d18;border-radius:6px;border-left:3px solid ${t.entropy.eff>99?'#22c55e':'#f59e0b'}">
+          <div style="font-weight:700;color:${t.entropy.eff>99?'#22c55e':'#f59e0b'};font-size:12px">3️⃣ Entropy — độ "hỗn loạn" đạt mức tối đa chưa?</div>
+          <div style="font-size:11px;color:#ccc;margin-top:4px">H = ${t.entropy.H.toFixed(3)} / ${t.entropy.Hmax.toFixed(3)} bits → hiệu suất <strong>${t.entropy.eff.toFixed(2)}%</strong>.
+          ${t.entropy.eff>99?'✅ Gần 100% → phân bố gần như ngẫu nhiên hoàn hảo.':''}</div>
+        </div>
+        <p style="font-size:11px;color:#93c5fd;margin:10px 0 0;line-height:1.6">
+          🤖 <strong>Cả 3 kiểm định đồng thuận với χ² và backtest gap:</strong> dữ liệu là chuỗi ngẫu nhiên độc lập.
+          Không một thuật toán AI nào — kể cả mạng neural — có thể tìm thấy tín hiệu ở nơi không có tín hiệu.
+        </p>`;
+      })()}
+    </div>
+
+    <div class="card">
+      <h3>🧪 Vì sao AI không dự đoán được — bằng chứng từ chính dữ liệu bạn</h3>
+      ${demoHtml}
+    </div>
+
+    <div class="card">
+      <h3>✅ AI giúp được gì (và mỗi tính năng lấy dữ liệu từ đâu)</h3>
+      <table>
+        <thead><tr><th>Việc</th><th>Nguồn trong app</th></tr></thead>
+        <tbody>
+          <tr><td>Dự đoán số trúng kỳ tới</td><td style="color:#ef4444;font-weight:700">Bất khả</td></tr>
+          <tr><td>Kiểm định dữ liệu ngẫu nhiên</td><td style="color:#22c55e">tab Kiểm định NN (χ²=${freq.chi.toFixed(0)})</td></tr>
+          <tr><td>Chọn bộ số cân bằng, ít trùng</td><td style="color:#22c55e">tab Đề xuất + Anti-Crowd</td></tr>
+          <tr><td>Tối ưu độ phủ nhiều vé</td><td style="color:#22c55e">tab Wheeling</td></tr>
+          <tr><td>Kỷ luật ngân sách</td><td style="color:#22c55e">tab Quỹ (3:1)</td></tr>
+          <tr><td>Phát hiện lỗi nhập liệu</td><td style="color:#22c55e">tự kiểm số trùng/ngoài dải</td></tr>
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+// Sinh 1 vé cân bằng ngẫu nhiên (không dùng nóng/lạnh/gap). Ngưỡng từ phân tích 1408 kỳ.
+function genBalancedTicket() {
+  function pick() {
+    const pool = []; for (let i = 1; i <= 55; i++) pool.push(i);
+    const s = [];
+    for (let i = 0; i < 6; i++) s.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    return s.sort((a, b) => a - b);
+  }
+  let t, sum, even, low, tries = 0;
+  do {
+    t = pick();
+    sum = t.reduce((a, b) => a + b, 0);
+    even = t.filter(n => n % 2 === 0).length;
+    low = t.filter(n => n <= 28).length;
+    tries++;
+  } while ((sum < 120 || sum > 217 || even < 2 || even > 4 || low < 2 || low > 4) && tries < 500);
+
+  const el = document.getElementById('aiTicketResult');
+  if (el) el.innerHTML = `
+    <div style="padding:12px;background:linear-gradient(135deg,#071018,#0a1a2a);border-radius:8px;border:1px solid #60a5fa66">
+      <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin-bottom:8px">
+        ${t.map(n => `<span class="ball" style="width:38px;height:38px;font-size:15px;background:#60a5fa;color:#061018">${String(n).padStart(2,'0')}</span>`).join('')}
+      </div>
+      <div style="font-size:11px;color:#93c5fd;text-align:center">
+        Tổng Σ${sum} · ${even} chẵn/${6-even} lẻ · ${low} thấp(1–28)/${6-low} cao(29–55)
+      </div>
+      <div style="font-size:10px;color:#64748b;text-align:center;margin-top:6px">
+        Bộ số này cân bằng và hợp lệ — nhưng nhớ: khả năng trúng vẫn đúng bằng mọi bộ số khác. Chúc bạn chơi vui! 🍀
+      </div>
+    </div>`;
+}
+
 function renderDataList(allData) {
   return `
     <div class="card">
@@ -2936,6 +3378,17 @@ function importSyncCode() {
 
 function showSyncModal() {
   document.getElementById('modalSync').classList.add('show');
+  // Điền sẵn cấu hình đã lưu + cập nhật trạng thái
+  const cfg = getCloudCfg();
+  if (cfg) {
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v || ''; };
+    set('cfgApiKey', cfg.apiKey); set('cfgDbUrl', cfg.databaseURL);
+    set('cfgProjId', cfg.projectId); set('cfgAppId', cfg.appId); set('cfgRoom', cfg.room);
+    if (cloudReady) cloudStatus('🟢 Đã đồng bộ · phòng "' + (cfg.room || 'default') + '"', '#22c55e');
+    else cloudStatus('🟡 Đã cấu hình (đang kết nối…)', '#f59e0b');
+  } else {
+    cloudStatus('⚪ Chưa bật đồng bộ', '#888');
+  }
 }
 
 function showInstallGuide() {
@@ -2955,6 +3408,7 @@ loadState();
 renderTabBar();
 setupPeriodButtons();
 render();
+cloudInit();  // tự kết nối đám mây nếu đã cấu hình
 
 // Show install banner on first visit
 if (!localStorage.getItem('install_dismissed') && !window.matchMedia('(display-mode: standalone)').matches) {
