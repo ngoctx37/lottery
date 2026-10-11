@@ -1705,6 +1705,7 @@ const STORAGE_KEY = 'lottery_app_v1';
 
 function saveState() {
   try {
+    if (!cloudApplying) state.budget._ts = Date.now(); // đánh dấu thời điểm thay đổi (trừ khi đang nhận từ mây)
     const data = {
       extraDraws: state.extraDraws,
       budget: state.budget,
@@ -1758,33 +1759,64 @@ async function cloudInit() {
     cloudDB = window.firebase.database();
     const room = cfg.room || 'default';
     cloudRef = cloudDB.ref('lottery/' + room);
-    // Lắng nghe realtime: thiết bị khác ghi -> mình nhận
+    // Lắng nghe realtime: thiết bị khác ghi -> mình nhận và GỘP
     cloudRef.on('value', (snap) => {
       const val = snap.val();
-      if (!val) { cloudReady = true; cloudPush(); return; } // lần đầu: đẩy dữ liệu hiện có lên
+      cloudReady = true;
+      if (!val) { cloudPush(); return; } // mây trống: đẩy toàn bộ dữ liệu hiện có lên
       cloudApplying = true;
+      let changed = false;
       try {
-        if (val.extraDraws) state.extraDraws = val.extraDraws;
-        if (val.budget) state.budget = { ...state.budget, ...val.budget };
+        // GỘP theo số kỳ: mây có thể chứa "allDraws" (danh sách đầy đủ mọi kỳ, union hai máy)
+        const cloudDraws = val.allDraws || val.extraDraws || [];
+        if (cloudDraws.length) {
+          const baseMax = baseData.length ? Math.max(...baseData.map(d => d.draw)) : 0;
+          const haveNums = new Set(getAllData().map(d => d.draw));
+          // Thêm vào extraDraws những kỳ mây có mà máy này CHƯA có (và không nằm sẵn trong baseData)
+          const baseNums = new Set(baseData.map(d => d.draw));
+          cloudDraws.forEach(d => {
+            if (d && typeof d.draw === 'number' && !haveNums.has(d.draw) && !baseNums.has(d.draw)) {
+              state.extraDraws.push({ draw: d.draw, date: d.date, nums: d.nums, bonus: d.bonus });
+              haveNums.add(d.draw); changed = true;
+            }
+          });
+          state.extraDraws.sort((a, b) => b.draw - a.draw);
+        }
+        if (val.budget && (val.budget._ts || 0) >= (state.budget._ts || 0)) {
+          state.budget = { ...state.budget, ...val.budget }; changed = true;
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ extraDraws: state.extraDraws, budget: state.budget }));
         if (typeof render === 'function') render();
       } finally { cloudApplying = false; }
-      cloudReady = true;
       cloudStatus('🟢 Đã đồng bộ · phòng "' + room + '"', '#22c55e');
+      // Nếu máy mình có kỳ mà mây thiếu -> đẩy bản gộp đầy đủ lên
+      if (changed || mineHasMoreThanCloud(val)) cloudPush();
     }, (err) => { cloudStatus('🔴 Lỗi: ' + err.message, '#ef4444'); });
   } catch (e) {
     cloudStatus('🔴 ' + e.message, '#ef4444');
   }
 }
 
+function mineHasMoreThanCloud(val) {
+  try {
+    const cloudDraws = (val && (val.allDraws || val.extraDraws)) || [];
+    const cloudNums = new Set(cloudDraws.map(d => d.draw));
+    return getAllData().some(d => !cloudNums.has(d.draw));
+  } catch (e) { return false; }
+}
+
+let _lastPushSig = '';
 function cloudPush() {
   if (!cloudRef || cloudApplying || !cloudReady) return;
   try {
-    cloudRef.set({
-      extraDraws: state.extraDraws,
-      budget: state.budget,
-      _updatedAt: Date.now(),
-    });
+    // Đẩy TOÀN BỘ danh sách kỳ (gồm cả baseData) để mọi máy có đủ, bất kể RAW_DATA khác nhau
+    const allDraws = getAllData().map(d => ({ draw: d.draw, date: d.date, nums: d.nums, bonus: d.bonus }));
+    const payload = { allDraws: allDraws, budget: state.budget };
+    // Chống đẩy lặp: chỉ ghi khi nội dung thực sự đổi
+    const sig = allDraws.length + '|' + (allDraws[0] ? allDraws[0].draw : 0) + '|' + JSON.stringify(state.budget);
+    if (sig === _lastPushSig) return;
+    _lastPushSig = sig;
+    cloudRef.set({ ...payload, _updatedAt: Date.now() });
   } catch (e) { console.error('Cloud push failed:', e); }
 }
 
@@ -2151,7 +2183,7 @@ function render() {
   const data = getData();
   const allData = getAllData();
   document.getElementById('subtitle').innerHTML =
-    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v6.0 — Đồng bộ đám mây đa thiết bị — Lưu offline`;
+    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v6.1 — Đồng bộ đám mây (đã sửa gộp dữ liệu) — Lưu offline`;
 
   const c = document.getElementById('content');
   switch (state.tab) {
