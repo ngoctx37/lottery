@@ -144,6 +144,7 @@ input:focus { outline: none; border-color: #f59e0b; }
 
 <h1>🎲 PHÂN TÍCH XỔ SỐ 6/55</h1>
 <div class="subtitle" id="subtitle">Đang tải...</div>
+<div style="font-size:11px;margin:2px 0 10px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="color:#666;">🌐 Kết quả tự động:</span><span id="autoFetchStatus" style="color:#888;">⏳ Chờ...</span><button onclick="autoFetchLatest(true)" style="background:#1e3a5f;color:#60a5fa;border:1px solid #3b82f655;border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;">🔄 Cập nhật ngay</button></div>
 
 <div style="display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; align-items: center;">
   <span style="font-size: 10px; color: #666; line-height: 28px; margin-right: 4px;">Phạm vi:</span>
@@ -267,6 +268,38 @@ input:focus { outline: none; border-color: #f59e0b; }
 <script>
 // ========== EMBEDDED DATA ==========
 const RAW_DATA = `
+1441,24-Dec-26,04,07,14,19,21,45,18
+1440,22-Dec-26,05,18,19,21,44,45,34
+1439,19-Dec-26,02,06,09,10,27,51,14
+1438,17-Dec-26,14,23,39,44,53,55,24
+1437,15-Dec-26,04,07,12,20,34,40,39
+1436,12-Dec-26,03,17,39,41,42,43,49
+1435,10-Dec-26,03,16,37,41,43,54,09
+1434,08-Dec-26,02,03,05,15,34,44,29
+1433,05-Dec-26,08,11,17,21,25,50,38
+1432,03-Dec-26,02,08,09,11,28,37,19
+1431,01-Dec-26,13,16,38,40,49,52,30
+1430,28-Nov-26,04,27,37,39,42,49,23
+1429,26-Nov-26,14,18,24,28,34,55,32
+1428,24-Nov-26,36,40,43,46,50,55,15
+1427,21-Nov-26,07,29,44,45,50,54,39
+1426,19-Nov-26,03,13,21,23,38,43,16
+1425,17-Nov-26,06,20,36,41,49,52,34
+1424,14-Nov-26,05,28,36,42,45,47,51
+1423,12-Nov-26,17,25,33,34,35,36,48
+1422,10-Nov-26,01,02,21,38,39,51,12
+1421,07-Nov-26,05,19,20,26,44,53,39
+1420,05-Nov-26,06,20,34,41,49,52,36
+1419,03-Nov-26,10,22,31,39,43,54,14
+1418,31-Oct-26,12,18,22,26,28,55,11
+1417,29-Oct-26,09,29,33,38,45,46,53
+1416,27-Oct-26,09,18,27,28,31,35,50
+1415,24-Oct-26,06,07,18,41,44,50,53
+1414,22-Oct-26,14,19,24,31,34,42,37
+1413,20-Oct-26,13,20,23,30,50,55,45
+1412,17-Oct-26,01,10,11,12,16,37,48
+1411,15-Oct-26,07,23,25,42,45,51,04
+1410,13-Oct-26,02,14,27,40,50,53,26
 1409,10-Oct-26,14,17,21,23,24,39,30
 1408,08-Oct-26,01,07,12,27,31,52,06
 1407,06-Oct-26,06,07,18,20,24,27,01
@@ -1876,6 +1909,108 @@ function parseData(raw) {
   }).filter(d => d.nums.length === 6 && d.nums.every(n => !isNaN(n) && n >= 1 && n <= 55));
 }
 
+
+// ========== AUTO-FETCH LIVE RESULTS (v7.0) ==========
+// Nguồn: https://github.com/vietvudanh/vietlott-data (crawl vietlott.vn mỗi ngày, công khai, CORS mở)
+// Mỗi lần mở app: lấy JSONL, parse, gộp kỳ mới vào state.extraDraws, lưu localStorage.
+// Không ghi đè kỳ đã có. Có indicator "Cập nhật lần cuối" trên tiêu đề.
+const AUTO_FETCH_URL = 'https://raw.githubusercontent.com/vietvudanh/vietlott-data/main/data/power655.jsonl';
+const AUTO_FETCH_KEY = 'lottery_auto_fetch_last';
+
+function _mkDate(ymd) {
+  // "2026-12-24" -> "24-Dec-26"
+  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const [y, m, d] = ymd.split('-').map(Number);
+  return String(d).padStart(2,'0') + '-' + MON[m-1] + '-' + String(y%100).padStart(2,'0');
+}
+
+async function autoFetchLatest(manual) {
+  const statusEl = document.getElementById('autoFetchStatus');
+  const setStatus = (msg, color) => {
+    if (statusEl) statusEl.innerHTML = '<span style="color:' + (color||'#888') + '">' + msg + '</span>';
+  };
+  try {
+    setStatus('🔄 Đang lấy kết quả mới nhất...', '#60a5fa');
+    const url = AUTO_FETCH_URL + '?t=' + Date.now(); // cache-bust
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    const lines = text.trim().split('\n');
+    let added = 0, updated = 0;
+    const existingIds = new Set();
+    // Build index of existing draws
+    const baseSet = new Set(baseData.map(d => d.draw));
+    const extraMap = new Map((state.extraDraws || []).map(d => [d.draw, d]));
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let obj;
+      try { obj = JSON.parse(line); } catch { continue; }
+      const did = parseInt(obj.id);
+      if (!did || !Array.isArray(obj.result) || obj.result.length < 7) continue;
+      if (baseSet.has(did)) continue; // already baked
+      const nums = obj.result.slice(0,6).map(Number).sort((a,b)=>a-b);
+      const bonus = Number(obj.result[6]);
+      if (nums.some(n => !(n>=1 && n<=55)) || !(bonus>=1 && bonus<=55)) continue;
+      const rec = { draw: did, date: _mkDate(obj.date), nums, bonus };
+      if (extraMap.has(did)) {
+        const old = extraMap.get(did);
+        if (JSON.stringify(old.nums) !== JSON.stringify(nums) || old.bonus !== bonus) {
+          extraMap.set(did, rec);
+          updated++;
+        }
+      } else {
+        extraMap.set(did, rec);
+        added++;
+      }
+    }
+    // Rebuild extraDraws newest first
+    state.extraDraws = Array.from(extraMap.values()).sort((a,b) => b.draw - a.draw);
+    saveState();
+    const now = new Date();
+    localStorage.setItem(AUTO_FETCH_KEY, now.toISOString());
+    const stamp = now.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+    if (added + updated > 0) {
+      setStatus('✅ ' + stamp + ' — Thêm ' + added + ', cập nhật ' + updated, '#22c55e');
+      if (typeof render === 'function') render();
+      if (manual && typeof showToast === 'function') {
+        showToast('✅ Đã cập nhật ' + (added + updated) + ' kỳ mới', false);
+      }
+    } else {
+      setStatus('✅ ' + stamp + ' — Đã mới nhất', '#22c55e');
+      if (manual && typeof showToast === 'function') {
+        showToast('✅ Dữ liệu đã mới nhất', false);
+      }
+    }
+  } catch (err) {
+    console.error('Auto-fetch failed:', err);
+    const last = localStorage.getItem(AUTO_FETCH_KEY);
+    const lastMsg = last ? ' (lần cuối: ' + new Date(last).toLocaleDateString('vi-VN') + ')' : '';
+    setStatus('⚠️ Lỗi mạng' + lastMsg, '#f59e0b');
+    if (manual && typeof showToast === 'function') {
+      showToast('⚠️ Không thể cập nhật — kiểm tra mạng', true);
+    }
+  }
+}
+
+// Tự động chạy khi mở app (sau 1.2s để UI render xong)
+function _scheduleAutoFetch() {
+  const last = localStorage.getItem(AUTO_FETCH_KEY);
+  // Chỉ auto fetch nếu lần cuối > 2 giờ trước, hoặc chưa bao giờ
+  const SHOULD = !last || (Date.now() - new Date(last).getTime()) > 2 * 3600 * 1000;
+  if (SHOULD) {
+    setTimeout(() => autoFetchLatest(false), 1200);
+  } else {
+    // Vẫn hiện trạng thái "lần cuối"
+    const statusEl = document.getElementById('autoFetchStatus');
+    if (statusEl) {
+      const d = new Date(last);
+      const stamp = d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+      statusEl.innerHTML = '<span style="color:#22c55e">✅ ' + stamp + '</span>';
+    }
+  }
+}
+
+
 const baseData = parseData(RAW_DATA);
 
 function getAllData() {
@@ -2183,7 +2318,7 @@ function render() {
   const data = getData();
   const allData = getAllData();
   document.getElementById('subtitle').innerHTML =
-    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v6.1 — Đồng bộ đám mây (đã sửa gộp dữ liệu) — Lưu offline`;
+    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v7.0 — Tự động cập nhật kết quả từ vietvudanh/vietlott-data — Lưu offline`;
 
   const c = document.getElementById('content');
   switch (state.tab) {
@@ -3455,6 +3590,7 @@ if ('serviceWorker' in navigator) {
 }
 
 console.log('🎲 Vietlott 6/55 Analyzer loaded:', baseData.length, 'base draws +', state.extraDraws.length, 'user-added');
+window.addEventListener("load", _scheduleAutoFetch);
 </script>
 </body>
 </html>
