@@ -1809,7 +1809,7 @@ async function cloudInit() {
           const baseNums = new Set(baseData.map(d => d.draw));
           cloudDraws.forEach(d => {
             if (d && typeof d.draw === 'number' && !haveNums.has(d.draw) && !baseNums.has(d.draw)) {
-              state.extraDraws.push({ draw: d.draw, date: d.date, nums: d.nums, bonus: d.bonus });
+              if (!(new Set(baseData.map(x => x.draw))).has(d.draw)) state.extraDraws.push({ draw: d.draw, date: d.date, nums: d.nums, bonus: d.bonus });
               haveNums.add(d.draw); changed = true;
             }
           });
@@ -1881,6 +1881,16 @@ function loadState() {
     if (raw) {
       const data = JSON.parse(raw);
       if (data.extraDraws) state.extraDraws = data.extraDraws;
+      // v7.1: auto-prune extraDraws against current baseData to clear old duplicates
+      if (typeof baseData !== 'undefined') {
+        const baseIds = new Set(baseData.map(d => d.draw));
+        const before = state.extraDraws.length;
+        state.extraDraws = state.extraDraws.filter(d => !baseIds.has(d.draw));
+        if (state.extraDraws.length < before) {
+          console.log('🧹 Pruned', before - state.extraDraws.length, 'duplicate extraDraws (already in baked RAW_DATA)');
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ extraDraws: state.extraDraws, budget: state.budget })); } catch(e) {}
+        }
+      }
       if (data.budget) {
         // Reset spent if new month
         const thisMonth = new Date().toISOString().slice(0, 7);
@@ -2014,7 +2024,20 @@ function _scheduleAutoFetch() {
 const baseData = parseData(RAW_DATA);
 
 function getAllData() {
-  return [...state.extraDraws, ...baseData];
+  // Deduplicate by draw ID: baseData (baked RAW_DATA) is authoritative, wins over state.extraDraws.
+  // This prevents duplicate count when localStorage has old manual entries now baked into RAW_DATA.
+  const baseIds = new Set(baseData.map(d => d.draw));
+  const extraClean = (state.extraDraws || []).filter(d => !baseIds.has(d.draw));
+  // Also dedupe within extraClean (keep first occurrence)
+  const seen = new Set();
+  const extraDedup = [];
+  for (const d of extraClean) {
+    if (seen.has(d.draw)) continue;
+    seen.add(d.draw);
+    extraDedup.push(d);
+  }
+  // Merge then sort newest-first
+  return [...extraDedup, ...baseData].sort((a, b) => b.draw - a.draw);
 }
 
 function getData() {
@@ -2318,7 +2341,7 @@ function render() {
   const data = getData();
   const allData = getAllData();
   document.getElementById('subtitle').innerHTML =
-    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v7.0 — Tự động cập nhật kết quả từ vietvudanh/vietlott-data — Lưu offline`;
+    `<strong style="color:#f59e0b">${allData.length}</strong> kỳ (#${allData[allData.length-1]?.draw} → #${allData[0]?.draw}) | App v7.1 — Tự động cập nhật + khử trùng dữ liệu — Lưu offline`;
 
   const c = document.getElementById('content');
   switch (state.tab) {
